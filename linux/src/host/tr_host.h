@@ -13,6 +13,8 @@ typedef struct {
     uint16_t https_port;        /* Tailscale serve HTTPS port (default 7443) */
     const char *web_dir;        /* Path to static web/ assets */
     bool headless;              /* Ensure a headless Hyprland output if no display exists */
+    /* Rendezvous server URL: remote access by ID (implies direct_mode on loopback). */
+    const char *rendezvous_url;
     bool direct_mode;           /* Listen on 0.0.0.0 with session token auth instead of Tailscale Serve */
     const char *direct_token;   /* Optional pre-set Direct Network token (auto-generated if NULL) */
     bool no_serve;              /* Skip running `tailscale serve` automatically */

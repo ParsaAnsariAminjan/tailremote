@@ -443,6 +443,30 @@ void tailrtc_set_tailscale_only(tailrtc_t *rtc, int enabled)
     atomic_store_explicit(&rtc->tailscale_only, v, memory_order_release);
 }
 
+int tailrtc_set_stun_server(tailrtc_t *rtc, const char *host, uint16_t port, uint32_t timeout_ms)
+{
+    if (!rtc) {
+        return -1;
+    }
+    rtc->srflx_valid = 0;
+    if (!host || host[0] == '\0' || port == 0) {
+        rtc->stun_host[0] = '\0';
+        rtc->stun_port = 0;
+        return 0;
+    }
+    size_t len = strlen(host);
+    if (len >= sizeof(rtc->stun_host)) {
+        return -1;
+    }
+    memcpy(rtc->stun_host, host, len + 1);
+    rtc->stun_port = port;
+    if (timeout_ms == 0) {
+        timeout_ms = 1000u;
+    }
+    rtc->stun_timeout_ms = timeout_ms > 5000u ? 5000u : timeout_ms;
+    return 0;
+}
+
 void tailrtc_set_bitrate_limits(tailrtc_t *rtc, uint32_t min_bps, uint32_t max_bps)
 {
     if (!rtc) {
@@ -592,6 +616,12 @@ int tailrtc_handle_offer(tailrtc_t *rtc,
     ap.local_port = rtc->local_port;
     ap.host_ips = host_ips;
     ap.host_ip_count = host_ip_count;
+    /* A public candidate is meaningless (and dropped) in Tailscale-only mode. */
+    if (!rtc->tailscale_only) {
+        (void)tailrtc_stun_gather_srflx(rtc);
+    }
+    ap.srflx_ip = rtc->srflx_valid ? rtc->srflx_ip : NULL;
+    ap.srflx_port = rtc->srflx_port;
 
     if (tailrtc_sdp_generate_answer(&ap, answer_buf, answer_cap) != 0) {
         return -5;
@@ -683,6 +713,8 @@ int tailrtc_renegotiate_offer(tailrtc_t *rtc,
     ap.local_port = rtc->local_port;
     ap.host_ips = host_ips;
     ap.host_ip_count = host_ip_count;
+    ap.srflx_ip = rtc->srflx_valid ? rtc->srflx_ip : NULL;
+    ap.srflx_port = rtc->srflx_port;
 
     if (tailrtc_sdp_generate_answer(&ap, answer_buf, answer_cap) != 0) {
         return -5;

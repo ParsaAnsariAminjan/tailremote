@@ -97,6 +97,7 @@ struct tr_host {
     bool serve_owned;
 
     tailhttp_server_t *http;
+    struct tr_rdv *rdv; /* NULL unless cfg.rendezvous_url is set */
     tailhttp_server_t *direct_http;
     uint16_t direct_port;
     bool direct_want_enabled;

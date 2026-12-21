@@ -139,7 +139,7 @@ endif()
 
 if(TAILRTC_BUILD_TESTS)
     enable_testing()
-    foreach(t test_sdp test_stun test_rtp_packetizer test_dtls_srtp test_bwe test_bwe_chaos test_sctp test_session test_session_dualstack)
+    foreach(t test_sdp test_stun test_stun_client test_rtp_packetizer test_dtls_srtp test_bwe test_bwe_chaos test_sctp test_session test_session_dualstack)
         add_executable(${t} tests/${t}.c)
         target_include_directories(${t} PRIVATE src)
         if(TAILRTC_CRYPTO_BACKEND STREQUAL "mbedtls")

@@ -1,6 +1,7 @@
 import { codecName, createHevcFallbackTracker, createJitterBufferController, hasMain10HEVC, isHevcDecodeFailure, setViewerOffer, sortVideoCodecs, supportsEfficientHEVC } from './codec.js';
 export { codecName, createHevcFallbackTracker, isHevcDecodeFailure };
 import { api, getClientId } from './api.js';
+import { apiFetch, getIceServers, isRemote, waitForIceGathering } from './remote.js';
 import { resolveOfferMaxSize } from './display-mode.js';
 import { t } from './i18n.js';
 import { inputSender } from './input.js';
@@ -235,7 +236,7 @@ export function initSession({
     session.pc.close();
     if (session.id) {
       const path = '/api/sessions/' + encodeURIComponent(session.id);
-      fetch(path, { method: 'DELETE', keepalive: pageExit }).catch(() => {});
+      apiFetch(path, { method: 'DELETE', keepalive: pageExit }).catch(() => {});
     }
   }
 
@@ -309,7 +310,7 @@ export function initSession({
     }
     try {
       if (!window.RTCPeerConnection) throw new Error(t('conn.noWebRTC'));
-      const pc = new RTCPeerConnection({ iceServers: [] });
+      const pc = new RTCPeerConnection({ iceServers: await getIceServers() });
       const channel = pc.createDataChannel('input');
       const mouseChannel = pc.createDataChannel('mouse', { ordered: false, maxRetransmits: 0 });
       const session = {
@@ -591,6 +592,8 @@ export function initSession({
       }
       if (prefs.audio) pc.addTransceiver('audio', { direction: 'recvonly' });
       const offerMeta = await setViewerOffer(pc, streamGeometry, prefs.fps, effectiveCodec, preferHdr);
+      // Remote mode has no trickle channel: wait for STUN/TURN candidates so they are in the offer.
+      if (isRemote()) await waitForIceGathering(pc);
       // The browser connects to the private UDP candidate in the host answer.
       if (generation !== version) return;
       const request = {

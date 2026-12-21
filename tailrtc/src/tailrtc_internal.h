@@ -145,6 +145,8 @@ typedef struct tailrtc_sdp_answer_params_s {
     uint16_t local_port;
     const char *const *host_ips;
     size_t host_ip_count;
+    const char *srflx_ip; /* NULL when no STUN result */
+    uint16_t srflx_port;
 } tailrtc_sdp_answer_params_t;
 
 int tailrtc_sdp_parse_offer(const char *sdp, tailrtc_sdp_offer_t *out);
@@ -205,6 +207,14 @@ int tailrtc_stun_build_binding_request(const char *remote_ufrag,
                                        const uint8_t tx_id[12],
                                        uint8_t *out_buf,
                                        size_t out_cap);
+
+/* Plain (unauthenticated) RFC 5389 Binding, used to ask a public STUN server
+ * for this socket's server-reflexive address. */
+int tailrtc_stun_build_plain_request(const uint8_t tx_id[12], uint8_t *out_buf, size_t out_cap);
+int tailrtc_stun_parse_plain_response(const uint8_t *pkt, size_t pkt_len, const uint8_t tx_id[12],
+                                      struct sockaddr_storage *mapped);
+/* Fills rtc->srflx_*. Must run before the I/O thread owns the socket. */
+int tailrtc_stun_gather_srflx(tailrtc_t *rtc);
 
 /* ---- DTLS ---- */
 #define TAILRTC_SRTP_AES128_CM_HMAC_SHA1_80 0x0001u
@@ -477,6 +487,14 @@ struct tailrtc_s {
     uint32_t rtx_ssrc;
     uint32_t audio_ssrc;
     uint32_t sdp_version;
+
+    /* STUN server-reflexive discovery (tailrtc_set_stun_server). */
+    char stun_host[256];
+    uint16_t stun_port;
+    uint32_t stun_timeout_ms;
+    int srflx_valid;
+    char srflx_ip[INET6_ADDRSTRLEN];
+    uint16_t srflx_port;
 
     tailrtc_stun_tx_t stun_txs[TAILRTC_STUN_TX_RING];
     size_t stun_tx_count;

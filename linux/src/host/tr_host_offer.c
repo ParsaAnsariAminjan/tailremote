@@ -1,4 +1,5 @@
 #include "tr_host_internal.h"
+#include "tr_rendezvous.h"
 #include "util/tr_curl.h"
 
 #include <stdio.h>
@@ -352,6 +353,12 @@ void tr_host_handle_offer(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp
         tailrtc_set_preferred_codec(s->rtc, "H265");
     } else {
         tailrtc_set_preferred_codec(s->rtc, "H264");
+    }
+
+    char stun_ip[64];
+    uint16_t stun_port = 0;
+    if (tr_rdv_stun(host->rdv, stun_ip, sizeof(stun_ip), &stun_port)) {
+        (void)tailrtc_set_stun_server(s->rtc, stun_ip, stun_port, 1000);
     }
 
     char answer_sdp[16384];
