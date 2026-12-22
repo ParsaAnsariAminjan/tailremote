@@ -1,3 +1,4 @@
+#include "Rendezvous.h"
 #include <winsock2.h>
 #include "Host.h"
 #include "HostInternal.h"
@@ -465,6 +466,42 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
             directBindPending.store(true, std::memory_order_release);
         }
     }
+    // Remote access by ID: a private loopback server that only the agent can use.
+    // Nothing here opens a port to the network.
+    std::unique_ptr<http::Server> remoteServer;
+    std::thread remoteThread;
+    std::unique_ptr<rdv::Agent> agent;
+    if (!test) {
+        const std::wstring dir = fs::parentPath(settings::defaultLocalKeyPath());
+        rdv::Config rc;
+        rc.settings = rdv::loadSettings(dir);
+        rc.agentKey = rdv::randomHex(32);
+        auto srv = std::make_unique<http::Server>();
+        if (!rc.settings.server.empty() && !rc.agentKey.empty() && srv->wsaOk()) {
+            setAgentKey(rc.agentKey);
+            srv->set_pre_routing_handler([](const Req& r, Res& res) {
+                if (isAgentRequest(r)) return http::Server::HandlerResponse::Unhandled;
+                replyError(res, "Forbidden", 403);
+                return http::Server::HandlerResponse::Handled;
+            });
+            registerCommonRoutes(*srv, true, state);
+            const int port = srv->bind_to_any_port("127.0.0.1");
+            char name[256] = "windows";
+            DWORD size = sizeof(name);
+            GetComputerNameA(name, &size);
+            rc.dir = dir;
+            rc.hostName = name;
+            rc.localPort = static_cast<uint16_t>(port);
+            if (port > 0) {
+                remoteServer = std::move(srv);
+                state.stun = [&agent](std::string& ip, uint16_t& stunPort) {
+                    return agent && agent->stunServer(ip, stunPort);
+                };
+                agent = rdv::Agent::start(std::move(rc));
+                remoteThread = std::thread([raw = remoteServer.get()] { raw->listen_after_bind(); });
+            }
+        }
+    }
     rtc.startHevcProbe();
     if (test) refresh();
     std::jthread maintenance([&](std::stop_token stop){
@@ -564,6 +601,10 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
     });
     if (options && options->listening) options->listening(state.port);
     server.listen_after_bind();
+    // Join the relay's handlers before destroying the agent they may call.
+    if (remoteServer) remoteServer->stop();
+    if (remoteThread.joinable()) remoteThread.join();
+    agent.reset();
     stopDirectServer();
     maintenance.request_stop();
     maintenance.join();

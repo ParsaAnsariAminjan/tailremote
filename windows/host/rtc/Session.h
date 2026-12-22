@@ -56,6 +56,8 @@ public:
                        std::optional<bool> showCursor = std::nullopt,
                        std::optional<std::string> expectedDisplayId = std::nullopt);
     std::string currentDisplayId() const;
+    // Adds a public (server-reflexive) candidate to the answer. Call before answer().
+    void setStunServer(std::string ip, uint16_t port) { stunIp_ = std::move(ip); stunPort_ = port; }
     bool answer(const std::string& offer, const std::string& ip, bool audio,
                 std::string& sdpOut, std::string& errOut,
                 const std::string& codec = "", const std::string& preferredCodec = "",
@@ -85,6 +87,8 @@ private:
     Display display_;
     Input input_;
     tailrtc_t* transport_ = nullptr;
+    std::string stunIp_;
+    uint16_t stunPort_ = 0;
     tailrtc_video_codec_t negotiatedCodec_ = TAILRTC_CODEC_H264;
     CaptureFitPolicy fitPolicy_{};
     std::unique_ptr<VideoPipeline> video_;

@@ -12,7 +12,8 @@ API: `server/README.md`.
 | Browser transport and ID screen | `web/remote*.{js,html}` | implemented, tested |
 | STUN client and `srflx` candidate | `tailrtc/` | implemented, tested |
 | Linux host agent | `linux/src/host/tr_rendezvous.c` | implemented, tested without capture |
-| macOS / Windows host agents | - | not started |
+| Windows host agent | `windows/host/Rendezvous.cpp` | written; compiles with mingw only, never run |
+| macOS host agent | - | not started |
 
 ## Flow
 
@@ -42,13 +43,21 @@ It does not cover a host network that blocks outgoing UDP.
 - Registration can require a key; TURN credentials require the ID of a host
   that is online.
 
+## Windows specifics
+
+The agent talks to a second HTTP server bound to 127.0.0.1 on a random port,
+which requires a per-run secret header. Direct Network settings and the
+firewall are untouched. The prompt is a `WTSSendMessage` Yes/No box (60 s).
+A request cancelled by the viewer leaves the box open until it times out.
+
 ## Not verified
 
+The whole Windows agent at run time and under MSVC (no Windows machine; Wine
+was broken in the build environment). 
 Screen capture and video over a remote session (the build machine had no
 GPU or Wayland compositor), real NATs and the public internet, and the
 `notify-send` prompt on a real desktop.
 
 ## Open items
 
-File transfer over the data channel; a panel UI for ID / Accept; macOS and
-Windows agents; DTLS-fingerprint binding; accounts and address book.
+File transfer over the data channel; a panel UI for ID / Accept; a macOS agent; DTLS-fingerprint binding; accounts and address book.

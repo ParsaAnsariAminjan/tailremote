@@ -64,6 +64,23 @@ Environment=TAILREMOTE_RENDEZVOUS=https://remote.example.com
 Environment=TAILREMOTE_REGISTER_KEY=کلید_ثبت_نام
 ```
 
+## ۲ (ویندوز). کامپیوتر ویندوزی
+
+نسخه‌ی تغییریافته را از سورس با Visual Studio بسازید (پیش‌نیازها در `docs/DEVELOPMENT.md`). بعد با `tailremote-cli`:
+
+```bat
+tailremote-cli rendezvous server https://remote.example.com کلید_ثبت_نام
+tailremote-cli stop
+tailremote-cli start
+tailremote-cli rendezvous id
+tailremote-cli rendezvous set-password
+```
+
+درخواست‌های بدون رمز به‌صورت یک پنجره‌ی Yes/No روی دسکتاپ نشان داده می‌شوند و بعد از ۶۰ ثانیه رد می‌شوند.
+غیرفعال‌کردن: `tailremote-cli rendezvous off`.
+
+**توجه:** agent ویندوز فقط با mingw کامپایل شده و هنوز با MSVC ساخته یا روی ویندوز اجرا نشده است.
+
 ## ۳. اتصال
 
 در هر مرورگری `https://remote.example.com` را باز کنید، ID را وارد کنید و رمز را بزنید
@@ -71,7 +88,7 @@ Environment=TAILREMOTE_REGISTER_KEY=کلید_ثبت_نام
 
 ## محدودیت‌های فعلی
 
-- فقط هاست **لینوکس** از ID پشتیبانی می‌کند. ویندوز و macOS هنوز نه.
+- هاست **لینوکس** و **ویندوز** از ID پشتیبانی می‌کنند. macOS هنوز نه.
 - انتقال فایل از راه دور کار نمی‌کند.
 - اعلان Accept با `notify-send` است. در mako شاید دکمه‌ها دیده نشوند؛ از دستور `accept` یا رمز استفاده کنید.
 - تصویر و کنترل روی سخت‌افزار واقعی و شبکه‌ی واقعی هنوز آزمایش نشده است.

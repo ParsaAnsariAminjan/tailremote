@@ -311,6 +311,8 @@ bool Session::answer(const std::string& offer, const std::string& ip, bool audio
         tailrtc_set_tailscale_only(transport_, tailscaleOnly ? 1 : 0);
         tailrtc_set_bitrate_limits(transport_, 300000u, static_cast<uint32_t>(std::max(300000, maxBitrate_)));
 
+        if (!stunIp_.empty()) tailrtc_set_stun_server(transport_, stunIp_.c_str(), stunPort_, 1000);
+
         int rc = tailrtc_handle_offer(transport_, offer.c_str(), hostIps, 1,
                                       answerBuf.data(), answerBuf.size());
         if (rc != 0) {

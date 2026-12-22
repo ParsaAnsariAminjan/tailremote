@@ -26,7 +26,15 @@ std::string peerIP(const Req& req) {
     if (pos != std::string::npos) chain.erase(0, pos + 1);
     return trim(chain);
 }
+static std::string gAgentKey;
+void setAgentKey(std::string key) {
+    gAgentKey = std::move(key);
+}
+bool isAgentRequest(const Req& req) {
+    return !gAgentKey.empty() && constantTimeEqual(req.get_header_value("X-TR-Agent-Key"), gAgentKey);
+}
 std::string directPeerIP(const Req& req) {
+    if (isAgentRequest(req) && req.has_header("X-TR-Viewer-IP")) return req.get_header_value("X-TR-Viewer-IP");
     return req.remote_addr.empty() ? "unknown" : req.remote_addr;
 }
 static bool extractDirectCookie(const Req& req, std::string& out) {
@@ -45,6 +53,10 @@ static bool extractDirectCookie(const Req& req, std::string& out) {
         pos = semi + 1;
     }
     return false;
+}
+bool isDirectCookieValid(const Req& req, const std::string& token);
+bool directAuthorized(const DirectConfig& cfg, const Req& req) {
+    return isAgentRequest(req) || (cfg.enabled && isDirectCookieValid(req, cfg.token));
 }
 bool isDirectCookieValid(const Req& req, const std::string& token) {
     if (token.empty()) return false;
