@@ -1,6 +1,11 @@
 #include "tailrtc_internal.h"
 
+#include <stdio.h>
 #include <string.h>
+#if !defined(_WIN32)
+#include <netdb.h>
+#include <poll.h>
+#endif
 
 #define STUN_MAGIC_COOKIE 0x2112A442u
 #define STUN_FINGERPRINT_XOR 0x5354554Eu
@@ -636,4 +641,190 @@ int tailrtc_stun_build_binding_request(const char *remote_ufrag,
     wr_be32(out_buf + pos + 4, fp);
 
     return (int)total;
+}
+
+/* ---- Plain STUN client (server-reflexive discovery) ----------------------- */
+
+#define STUN_ATTR_MAPPED_ADDRESS 0x0001u
+
+int tailrtc_stun_build_plain_request(const uint8_t tx_id[12], uint8_t *out_buf, size_t out_cap)
+{
+    if (!tx_id || !out_buf || out_cap < 20u) {
+        return -1;
+    }
+    wr_be16(out_buf, STUN_METHOD_BINDING_REQUEST);
+    wr_be16(out_buf + 2, 0);
+    wr_be32(out_buf + 4, STUN_MAGIC_COOKIE);
+    memcpy(out_buf + 8, tx_id, 12);
+    return 20;
+}
+
+static int stun_read_address(const uint8_t *val, size_t len, int xored,
+                             const uint8_t tx_id[12], struct sockaddr_storage *mapped)
+{
+    if (len < 8u) {
+        return -1;
+    }
+    uint8_t mask[16] = {0};
+    if (xored) {
+        wr_be32(mask, STUN_MAGIC_COOKIE);
+        memcpy(mask + 4, tx_id, 12);
+    }
+    uint16_t port = (uint16_t)(rd_be16(val + 2) ^ (xored ? (STUN_MAGIC_COOKIE >> 16) : 0u));
+    uint8_t addr[16];
+    size_t addr_len = val[1] == 0x01u ? 4u : val[1] == 0x02u ? 16u : 0u;
+    if (addr_len == 0 || len < 4u + addr_len || port == 0) {
+        return -1;
+    }
+    for (size_t i = 0; i < addr_len; i++) {
+        addr[i] = (uint8_t)(val[4 + i] ^ mask[i]);
+    }
+    memset(mapped, 0, sizeof(*mapped));
+    if (addr_len == 4u) {
+        struct sockaddr_in *v4 = (struct sockaddr_in *)mapped;
+        v4->sin_family = AF_INET;
+        v4->sin_port = htons(port);
+        memcpy(&v4->sin_addr, addr, 4);
+    } else {
+        struct sockaddr_in6 *v6 = (struct sockaddr_in6 *)mapped;
+        v6->sin6_family = AF_INET6;
+        v6->sin6_port = htons(port);
+        memcpy(&v6->sin6_addr, addr, 16);
+    }
+    return 0;
+}
+
+int tailrtc_stun_parse_plain_response(const uint8_t *pkt, size_t pkt_len, const uint8_t tx_id[12],
+                                      struct sockaddr_storage *mapped)
+{
+    if (!pkt || !tx_id || !mapped || pkt_len < 20u) {
+        return -1;
+    }
+    size_t body = rd_be16(pkt + 2);
+    if (rd_be16(pkt) != STUN_METHOD_BINDING_RESPONSE || rd_be32(pkt + 4) != STUN_MAGIC_COOKIE ||
+        memcmp(pkt + 8, tx_id, 12) != 0 || (body % 4u) != 0 || 20u + body > pkt_len) {
+        return -1;
+    }
+    int have_plain = 0;
+    struct sockaddr_storage plain;
+    size_t off = 20u;
+    size_t end = 20u + body;
+    while (off + 4u <= end) {
+        uint16_t type = rd_be16(pkt + off);
+        size_t len = rd_be16(pkt + off + 2);
+        if (off + 4u + len > end) {
+            return -1;
+        }
+        if (type == STUN_ATTR_XOR_MAPPED_ADDRESS) {
+            return stun_read_address(pkt + off + 4, len, 1, tx_id, mapped);
+        }
+        if (type == STUN_ATTR_MAPPED_ADDRESS &&
+            stun_read_address(pkt + off + 4, len, 0, tx_id, &plain) == 0) {
+            have_plain = 1;
+        }
+        off += 4u + ((len + 3u) & ~(size_t)3u);
+    }
+    if (have_plain) {
+        *mapped = plain;
+        return 0;
+    }
+    return -1;
+}
+
+static int stun_wait_readable(tailrtc_sock_t sock, int timeout_ms)
+{
+#if defined(_WIN32)
+    WSAPOLLFD pfd;
+    pfd.fd = sock;
+    pfd.events = POLLRDNORM;
+    pfd.revents = 0;
+    return WSAPoll(&pfd, 1, timeout_ms) > 0;
+#else
+    struct pollfd pfd = { .fd = sock, .events = POLLIN, .revents = 0 };
+    return poll(&pfd, 1, timeout_ms) > 0 && (pfd.revents & POLLIN);
+#endif
+}
+
+int tailrtc_stun_gather_srflx(tailrtc_t *rtc)
+{
+    if (!rtc) {
+        return -1;
+    }
+    rtc->srflx_valid = 0;
+    if (rtc->stun_host[0] == '\0' || rtc->stun_port == 0) {
+        return -1;
+    }
+
+    char port_text[8];
+    snprintf(port_text, sizeof(port_text), "%u", (unsigned)rtc->stun_port);
+    struct addrinfo hints;
+    memset(&hints, 0, sizeof(hints));
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_DGRAM;
+    struct addrinfo *res = NULL;
+    if (getaddrinfo(rtc->stun_host, port_text, &hints, &res) != 0 || !res) {
+        return -1;
+    }
+    /* Prefer IPv4: that is where NAT traversal matters. */
+    const struct addrinfo *pick = res;
+    for (const struct addrinfo *ai = res; ai; ai = ai->ai_next) {
+        if (ai->ai_family == AF_INET) {
+            pick = ai;
+            break;
+        }
+    }
+    struct sockaddr_storage raw;
+    memset(&raw, 0, sizeof(raw));
+    memcpy(&raw, pick->ai_addr, (size_t)pick->ai_addrlen);
+    freeaddrinfo(res);
+
+    struct sockaddr_storage server;
+    socklen_t server_len = 0;
+    uint8_t tx_id[12];
+    uint8_t request[20];
+    if (tailrtc_normalize_peer_addr(rtc, &raw, &server, &server_len) != 0 ||
+        tailrtc_random_bytes(tx_id, sizeof(tx_id)) != 0 ||
+        tailrtc_stun_build_plain_request(tx_id, request, sizeof(request)) != 20) {
+        return -1;
+    }
+
+    uint64_t now = tailrtc_now_ms();
+    uint64_t deadline = now + rtc->stun_timeout_ms;
+    uint64_t next_send = now;
+    uint64_t rto = 200;
+    while (now < deadline) {
+        if (now >= next_send) {
+            (void)tailrtc_sendto(rtc->sock, request, sizeof(request), 0,
+                                 (const struct sockaddr *)&server, server_len);
+            next_send = now + rto;
+            rto *= 2;
+        }
+        uint64_t until = next_send < deadline ? next_send : deadline;
+        if (stun_wait_readable(rtc->sock, (int)(until - now))) {
+            uint8_t reply[576];
+            struct sockaddr_storage from;
+            socklen_t from_len = sizeof(from);
+            ssize_t n = tailrtc_recvfrom(rtc->sock, reply, sizeof(reply), 0,
+                                         (struct sockaddr *)&from, &from_len);
+            struct sockaddr_storage mapped;
+            if (n > 0 &&
+                tailrtc_sockaddr_eq((const struct sockaddr *)&from, (const struct sockaddr *)&server) &&
+                tailrtc_stun_parse_plain_response(reply, (size_t)n, tx_id, &mapped) == 0) {
+                const void *bytes = mapped.ss_family == AF_INET
+                    ? (const void *)&((const struct sockaddr_in *)&mapped)->sin_addr
+                    : (const void *)&((const struct sockaddr_in6 *)&mapped)->sin6_addr;
+                uint16_t port = mapped.ss_family == AF_INET
+                    ? ((const struct sockaddr_in *)&mapped)->sin_port
+                    : ((const struct sockaddr_in6 *)&mapped)->sin6_port;
+                if (!inet_ntop(mapped.ss_family, bytes, rtc->srflx_ip, sizeof(rtc->srflx_ip))) {
+                    return -1;
+                }
+                rtc->srflx_port = ntohs(port);
+                rtc->srflx_valid = 1;
+                return 0;
+            }
+        }
+        now = tailrtc_now_ms();
+    }
+    return -1;
 }

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>TailRemote: connect by ID</title>
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f5f5f7; --card: #ffffff; --fg: #1d1d1f; --muted: #6e6e73;
+        --line: #d2d2d7; --accent: #0071e3; --accent-fg: #ffffff;
+        --ok: #1a7f37; --bad: #c62828;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #111114; --card: #1c1c20; --fg: #f5f5f7; --muted: #a1a1a6;
+          --line: #3a3a40; --accent: #2f81f7; --accent-fg: #ffffff;
+          --ok: #3fb950; --bad: #ff6b6b;
+        }
+      }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; margin: 0; }
+      body {
+        display: grid; place-items: center; padding: 16px;
+        background: var(--bg); color: var(--fg);
+        font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      }
+      main {
+        width: 100%; max-width: 380px; padding: 28px 24px;
+        background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+      }
+      h1 { margin: 0 0 4px; font-size: 22px; }
+      p.sub { margin: 0 0 20px; color: var(--muted); font-size: 14px; }
+      label { display: block; margin-bottom: 6px; font-size: 13px; color: var(--muted); }
+      input {
+        width: 100%; padding: 12px 14px; font: 600 24px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+        letter-spacing: 0.08em; text-align: center; color: var(--fg);
+        background: transparent; border: 1px solid var(--line); border-radius: 10px;
+      }
+      input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+      #password { margin-bottom: 16px; font-size: 16px; letter-spacing: normal; }
+      #presence { min-height: 20px; margin: 8px 0 16px; font-size: 13px; color: var(--muted); text-align: center; }
+      #presence[data-state="online"] { color: var(--ok); }
+      #presence[data-state="offline"] { color: var(--bad); }
+      .row { display: flex; gap: 8px; }
+      button {
+        flex: 1; padding: 12px 14px; font: 600 16px system-ui, sans-serif; cursor: pointer;
+        color: var(--accent-fg); background: var(--accent); border: 0; border-radius: 10px;
+      }
+      button.secondary { color: var(--fg); background: transparent; border: 1px solid var(--line); }
+      button:disabled { opacity: 0.5; cursor: not-allowed; }
+      #message { min-height: 22px; margin: 16px 0 0; font-size: 14px; text-align: center; }
+      #message[data-kind="error"] { color: var(--bad); }
+      [hidden] { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Connect by ID</h1>
+      <p class="sub">Enter the 9-digit ID shown in TailRemote on the other computer. Its owner accepts the request, or you enter its password.</p>
+      <form id="form" autocomplete="off">
+        <label for="hostId">Remote ID</label>
+        <input id="hostId" name="hostId" inputmode="numeric" maxlength="11" placeholder="000 000 000"
+               spellcheck="false" autocapitalize="off" autocorrect="off" aria-describedby="presence" />
+        <div id="presence" aria-live="polite"></div>
+        <label for="password">Password (optional, for unattended access)</label>
+        <input id="password" type="password" autocomplete="off" />
+        <div class="row">
+          <button id="connect" type="submit" disabled>Connect</button>
+          <button id="cancel" type="button" class="secondary" hidden>Cancel</button>
+        </div>
+      </form>
+      <p id="message" role="status" aria-live="polite"></p>
+    </main>
+    <script type="module" src="/remote-page.js"></script>
+  </body>
+</html>

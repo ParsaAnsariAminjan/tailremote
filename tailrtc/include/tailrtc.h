@@ -111,6 +111,16 @@ void tailrtc_set_prefer_h265_main10(tailrtc_t *rtc, int enabled);
 void tailrtc_set_tailscale_only(tailrtc_t *rtc, int enabled);
 
 /*
+ * Optional STUN server, for peers behind NAT (not used in Tailscale-only mode).
+ * Call before tailrtc_handle_offer(): it then blocks for at most timeout_ms
+ * (0 = 1000, max 5000) to learn this session's public address and adds it to
+ * the answer as a server-reflexive candidate. On failure the answer simply has
+ * host candidates only. host may be an IP literal or a name; pass NULL to
+ * disable. Returns 0, or -1 on invalid arguments.
+ */
+int tailrtc_set_stun_server(tailrtc_t *rtc, const char *host, uint16_t port, uint32_t timeout_ms);
+
+/*
  * Updates BWE bitrate bounds (thread-safe). Pass 0 for min_bps to keep default (300 kbps).
  */
 void tailrtc_set_bitrate_limits(tailrtc_t *rtc, uint32_t min_bps, uint32_t max_bps);

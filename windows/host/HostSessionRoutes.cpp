@@ -147,7 +147,7 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
             std::lock_guard lock(mutex);
             if (survivingSessions() >= 8) return replyError(res, "Host session limit reached", 429);
             if (isDirect) {
-                if (!directCfg.enabled || !isDirectCookieValid(r, directCfg.token)) {
+                if (!directAuthorized(directCfg, r)) {
                     return replyError(res, "Authentication required.", 401);
                 }
                 ip = resolveDirectHostIP(r.get_header_value("Host"), owner);
@@ -177,7 +177,7 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
             if (survivingSessions() >= 8) {
                 rejectStatus = 429;
                 rejectMsg = "Host session limit reached";
-            } else if (isDirect && (!directCfg.enabled || !isDirectCookieValid(r, directCfg.token))) {
+            } else if (isDirect && !directAuthorized(directCfg, r)) {
                 rejectStatus = 401;
                 rejectMsg = "Authentication required.";
             } else {
@@ -230,6 +230,11 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
         }
         const bool hdr = offer.boolean("hdr", false);
         std::string sdp, ansErr;
+        uint16_t stunPort = 0;
+        std::string stunIp;
+        if (isAgentRequest(r) && state.stun && state.stun(stunIp, stunPort)) {
+            session->setStunServer(stunIp, stunPort);
+        }
         if (!session->answer(offer.str("sdp"), ip, offer.boolean("audio",false), sdp, ansErr,
                              codec, preferred, isDirect, hevcLevel, maxWidth, maxHeight, hdr)) {
             return failOffer(ansErr.empty() ? "Session offer failed" : ansErr);
@@ -237,7 +242,7 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
         std::vector<std::shared_ptr<Session>> displaced;
         {
             std::lock_guard lock(mutex);
-            if (isDirect && (!directCfg.enabled || !isDirectCookieValid(r, directCfg.token))) {
+            if (isDirect && !directAuthorized(directCfg, r)) {
                 sessions.erase(key);
                 return replyError(res, "Authentication required.", 401);
             }

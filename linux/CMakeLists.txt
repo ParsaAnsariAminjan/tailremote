@@ -106,6 +106,7 @@ set(TR_LINUX_SOURCES
   ${TR_WOL_SOURCES}
   src/host/tr_host.c
   src/host/tr_host_http.c
+  src/host/tr_rendezvous.c
   src/host/tr_tailscale_proxy_peer.c
   src/host/tr_host_status.c
   src/host/tr_host_media.c
@@ -314,6 +315,17 @@ if(BUILD_TESTING)
   target_link_libraries(test_wol PRIVATE dl pthread)
   add_test(NAME test_wol COMMAND test_wol)
 
+  add_executable(test_rendezvous
+    tests/test_rendezvous.c
+    src/host/tr_rendezvous.c
+    src/tr_json.c
+    src/util/tr_curl.c
+    src/tr_proc.c
+    src/util/tr_proc_spawn.c)
+  target_include_directories(test_rendezvous PRIVATE include src)
+  target_compile_options(test_rendezvous PRIVATE -Wall -Wextra -Werror)
+  target_link_libraries(test_rendezvous PRIVATE tailrtc pthread ${CMAKE_DL_LIBS})
+  add_test(NAME test_rendezvous COMMAND test_rendezvous)
   add_executable(test_local_auth
     tests/test_local_auth.c
     src/tr_settings.c

@@ -22,6 +22,7 @@
 #include <sys/time.h>
 #include <time.h>
 #include <unistd.h>
+#include "host/tr_rendezvous.h"
 
 #ifndef TAILREMOTE_VERSION
 #define TAILREMOTE_VERSION "2.0.0"
@@ -78,6 +79,8 @@ static void print_help(void) {
         "  --port <N>                  Local HTTP listen port (default: 7442)\n"
         "  --https-port <N>            Tailscale Serve HTTPS port (default: 7443)\n"
         "  --web-dir <DIR>             Path to web/ static assets\n"
+        "  --rendezvous <https-url>    Remote access by ID through a rendezvous server\n"
+        "  rendezvous [id|accept|reject|set-password|clear-password]\n"
         "  --headless                  Create a headless Hyprland output if no display exists\n"
         "  --direct                    Direct Network mode (0.0.0.0 + session token auth)\n"
         "  --token <TOKEN>             Custom token for --direct mode\n"
@@ -524,6 +527,8 @@ static int cmd_up(int argc, char **argv) {
             cfg.headless = true;
         } else if (strcmp(argv[i], "--direct") == 0) {
             cfg.direct_mode = true;
+        } else if (strcmp(argv[i], "--rendezvous") == 0 && i + 1 < argc) {
+            cfg.rendezvous_url = argv[++i];
         } else if (strcmp(argv[i], "--token") == 0 && i + 1 < argc) {
             cfg.direct_token = argv[++i];
         } else if (strcmp(argv[i], "--no-serve") == 0) {
@@ -537,6 +542,14 @@ static int cmd_up(int argc, char **argv) {
             fprintf(stderr, "Unknown option: %s\n", argv[i]);
             return 1;
         }
+    }
+
+    if (!cfg.rendezvous_url) {
+        const char *env = getenv("TAILREMOTE_RENDEZVOUS");
+        if (env && env[0]) cfg.rendezvous_url = env;
+    }
+    if (cfg.rendezvous_url) {
+        cfg.direct_mode = true;
     }
 
     signal(SIGPIPE, SIG_IGN);
@@ -559,10 +572,10 @@ static int cmd_up(int argc, char **argv) {
 
     printf("TailRemote %s running\n", TAILREMOTE_VERSION);
     printf("  Local HTTP: http://%s:%u\n",
-           cfg.direct_mode ? "0.0.0.0" : "127.0.0.1",
+           cfg.direct_mode && !cfg.rendezvous_url ? "0.0.0.0" : "127.0.0.1",
            (unsigned)tr_host_http_port(host));
     printf("  Viewer URL: %s\n", tr_host_url(host));
-    if (cfg.direct_mode) {
+    if (cfg.direct_mode && !cfg.rendezvous_url) {
         printf("  Auth Token: %s\n", tr_host_direct_token(host));
     }
     printf("Press Ctrl+C to stop.\n");
@@ -670,6 +683,11 @@ int main(int argc, char **argv) {
     }
     if (strcmp(argv[1], "--render-preview") == 0) {
         return cmd_panel(argc - 1, argv + 1);
+    }
+    if (strcmp(argv[1], "rendezvous") == 0) {
+        char config_dir[512];
+        if (!tr_settings_config_dir(config_dir, sizeof(config_dir))) return 1;
+        return tr_rdv_cli(config_dir, argc - 2, argv + 2);
     }
     if (strcmp(argv[1], "up") == 0) {
         return cmd_up(argc - 2, argv + 2);

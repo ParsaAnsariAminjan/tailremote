@@ -1,4 +1,5 @@
 #include "tr_host_internal.h"
+#include "tr_rendezvous.h"
 #include "tr_serve_error_log.h"
 #include "tr_settings.h"
 
@@ -543,6 +544,14 @@ static int generate_local_key(char *out, size_t cap) {
     return 0;
 }
 
+static bool rdv_local_token(void *ctx, char *out, size_t cap) {
+    tr_host_t *host = ctx;
+    pthread_mutex_lock(&host->mu);
+    snprintf(out, cap, "%s", host->direct_token);
+    pthread_mutex_unlock(&host->mu);
+    return out[0] != '\0';
+}
+
 int tr_host_start(tr_host_t *host) {
     if (!host) return -1;
 
@@ -584,7 +593,24 @@ int tr_host_start(tr_host_t *host) {
     }
 
     uint16_t bound_port = tailhttp_port(host->http);
-    if (host->cfg.direct_mode) {
+    if (host->cfg.rendezvous_url) {
+        char config_dir[512];
+        tr_rdv_config_t rcfg = {
+            .server_url = host->cfg.rendezvous_url,
+            .host_name = host->hostname,
+            .local_port = bound_port,
+            .local_token = rdv_local_token,
+            .ctx = host,
+        };
+        if (tr_settings_config_dir(config_dir, sizeof(config_dir))) {
+            rcfg.config_dir = config_dir;
+            host->rdv = tr_rdv_start(&rcfg);
+        }
+        snprintf(host->url, sizeof(host->url), "%s", host->cfg.rendezvous_url);
+        if (!host->rdv) {
+            fprintf(stderr, "tailremote: remote access by ID could not be started\n");
+        }
+    } else if (host->cfg.direct_mode) {
         char ips[4][64];
         size_t n = tr_tailscale_local_ipv4s(ips, 4);
         tr_host_format_direct_share_url(n > 0 ? ips[0] : "127.0.0.1", bound_port,
@@ -653,6 +679,9 @@ void tr_host_stop(tr_host_t *host) {
         pthread_join(host->reaper_thread, NULL);
         host->reaper_started = false;
     }
+    /* The agent relays into the control server, so it stops first. */
+    tr_rdv_stop(host->rdv);
+    host->rdv = NULL;
     /* Stop main control server before direct_http */
     if (host->http) {
         tailhttp_stop(host->http);

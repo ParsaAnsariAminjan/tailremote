@@ -1,4 +1,5 @@
 import { localizeError, localizeUnexpectedResponse } from './i18n.js';
+import { apiFetch, handleRemoteUnauthorized, isRemote } from './remote.js';
 
 const CLIENT_ID_KEY = 'tailremote.clientId';
 const CLIENT_ID_RE = /^[a-zA-Z0-9_-]{8,64}$/;
@@ -52,7 +53,7 @@ export async function api(path, method = 'GET', body, { signal } = {}) {
     window.__trStatusFetch = null;
     response = await prefetched;
   } else {
-    response = await fetch(path, {
+    response = await apiFetch(path, {
       method,
       cache: 'no-store',
       headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
@@ -68,6 +69,8 @@ export async function api(path, method = 'GET', body, { signal } = {}) {
     throw new Error(localizeUnexpectedResponse(response.status));
   }
   if (!response.ok) {
+    // In remote mode the host rejecting our token means the session ended.
+    if (response.status === 401 && isRemote()) handleRemoteUnauthorized();
     const error = new Error(localizeError(data.error, data.code, response.status));
     error.status = response.status;
     error.code = data.code;

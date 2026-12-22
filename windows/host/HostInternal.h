@@ -48,6 +48,8 @@ struct HostState {
     std::optional<std::chrono::steady_clock::time_point> idleSince;
     std::function<bool(const Req&)> local;
     std::function<std::vector<Display>()> available;
+    // STUN server learned by the rendezvous agent; empty when remote access is off.
+    std::function<bool(std::string&, uint16_t&)> stun;
 
     explicit HostState(std::wstring transferDir = {}) : transfer(std::move(transferDir)) {}
 };
@@ -68,6 +70,12 @@ void writeUpdateStatus(MutJsonVal out, const updater::RemoteSnapshot& s);
 JsonDoc parseBody(const std::string& text);
 std::string peerIP(const Req& req);
 std::string directPeerIP(const Req& req);
+// Requests relayed by the rendezvous agent arrive on a private loopback server
+// and carry a per-run secret. Set it before that server starts.
+void setAgentKey(std::string key);
+bool isAgentRequest(const Req& req);
+// The agent's requests, or Direct Network ones with a valid cookie.
+bool directAuthorized(const DirectConfig& cfg, const Req& req);
 bool isDirectCookieValid(const Req& req, const std::string& token);
 void registerTailnetAuth(http::Server& server, HostState& state);
 void registerDirectAuth(http::Server& srv, HostState& state);

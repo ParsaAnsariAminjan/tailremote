@@ -1,0 +1,17 @@
+[Unit]
+Description=TailRemote rendezvous server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+EnvironmentFile=/etc/tailremote/rendezvous.env
+ExecStart=/usr/local/bin/tailremote-rendezvous -addr 127.0.0.1:8080 -data /var/lib/tailremote -web /opt/tailremote/web -trust-proxy -stun stun:${DOMAIN}:3478 -turn turn:${DOMAIN}:3478?transport=udp,turn:${DOMAIN}:3478?transport=tcp
+DynamicUser=yes
+StateDirectory=tailremote
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

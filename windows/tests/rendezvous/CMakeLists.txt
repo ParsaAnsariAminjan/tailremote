@@ -1,0 +1,11 @@
+# Stand-alone build of the rendezvous agent test harness (no TailRTC needed).
+cmake_minimum_required(VERSION 3.24)
+project(rendezvous_harness CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(HOST ${CMAKE_CURRENT_SOURCE_DIR}/../../host)
+add_executable(harness ../rendezvous_harness.cpp ${HOST}/Rendezvous.cpp ${HOST}/json/Json.cpp)
+target_include_directories(harness PRIVATE ${HOST} ${HOST}/json)
+target_compile_definitions(harness PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00)
+target_compile_options(harness PRIVATE /utf-8)
+target_link_libraries(harness PRIVATE winhttp bcrypt wtsapi32 ws2_32 advapi32 user32)

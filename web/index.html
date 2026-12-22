@@ -30,7 +30,9 @@
         u.searchParams.delete('token');
         history.replaceState(null, '', u.pathname + u.search + u.hash);
       }
-      if (!window.__trInitialStatus) {
+      let remoteMode = false;
+      try { remoteMode = Boolean(sessionStorage.getItem('tailremote.remote')); } catch {}
+      if (!window.__trInitialStatus && !remoteMode) {
         window.__trStatusFetch = fetch('/api/status', { cache: 'no-store' });
         window.__trStatusFetch.catch(() => {});
       }

@@ -1,3 +1,5 @@
+#include "../Rendezvous.h"
+#include "../WinFs.h"
 #include "Cli.h"
 #include "CliInternal.h"
 #include "DirectNetwork.h"
@@ -434,7 +436,7 @@ bool isCliCommand(const std::vector<std::string>& args) {
     if (args.size() < 2) return false;
     const auto& cmd = args[1];
     return cmd == "start" || cmd == "stop" || cmd == "url" || cmd == "status" ||
-           cmd == "update" || cmd == "direct" || cmd == "display" || cmd == "wake" ||
+           cmd == "update" || cmd == "direct" || cmd == "display" || cmd == "wake" || cmd == "rendezvous" ||
            cmd == "help" || cmd == "--help" || cmd == "-h";
 }
 
@@ -456,6 +458,10 @@ int runCli(const std::vector<std::string>& args, bool attachConsole) {
     if (cmd == "status") return cli::runStatus();
     if (cmd == "update") return runUpdate();
     if (cmd == "direct") return runDirect(args);
+    if (cmd == "rendezvous") {
+        return rdv::runCli(fs::parentPath(settings::defaultLocalKeyPath()), static_cast<int>(args.size()) - 2,
+                           args.data() + 2);
+    }
     if (cmd == "display") return runDisplay(args);
     if (cmd == "wake") return runWake(args);
     printHelp();
