@@ -1,0 +1,31 @@
+name: Remote by ID (Windows agent)
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'windows/host/Rendezvous.*'
+      - 'windows/tests/rendezvous*'
+      - 'windows/tests/rendezvous/**'
+      - 'server/**'
+      - 'web/remote*.js'
+      - '.github/workflows/remote-by-id-windows.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  agent:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Build server
+        working-directory: server
+        run: go build -o ../rdv-server.exe .
+      - name: Build agent harness (MSVC)
+        run: |
+          cmake -S windows/tests/rendezvous -B build-rdv -A x64
+          cmake --build build-rdv --config Release
+      - name: Run the agent against the server
+        run: node windows/tests/rendezvous_e2e.mjs ./rdv-server.exe ./build-rdv/Release/harness.exe

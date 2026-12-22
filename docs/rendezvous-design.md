@@ -61,3 +61,11 @@ GPU or Wayland compositor), real NATs and the public internet, and the
 ## Open items
 
 File transfer over the data channel; a panel UI for ID / Accept; a macOS agent; DTLS-fingerprint binding; accounts and address book.
+
+## Verifying the Windows agent in CI
+
+- `Build Windows (Unsigned)` (existing workflow, run it manually on the branch)
+  builds the whole host with MSVC and runs its tests.
+- `Remote by ID (Windows agent)` builds only the agent and runs
+  `windows/tests/rendezvous_e2e.mjs`: approve, relay, unattended password and
+  reject, against the real server on a Windows runner.
